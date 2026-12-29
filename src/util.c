@@ -35,3 +35,20 @@ void keybot_secure_zero(void *ptr, size_t len)
         *p++ = 0;
     }
 }
+
+size_t keybot_codepoint_to_utf16(uint32_t codepoint, uint16_t out[2])
+{
+    if (codepoint > 0x10FFFFU || (codepoint >= 0xD800U && codepoint <= 0xDFFFU)) {
+        return 0;
+    }
+
+    if (codepoint <= 0xFFFFU) {
+        out[0] = (uint16_t)codepoint;
+        return 1;
+    }
+
+    uint32_t v = codepoint - 0x10000U;
+    out[0] = (uint16_t)(0xD800U + (v >> 10));
+    out[1] = (uint16_t)(0xDC00U + (v & 0x3FFU));
+    return 2;
+}
