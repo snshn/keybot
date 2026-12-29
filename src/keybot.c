@@ -6,7 +6,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shellapi.h>
+#include <fcntl.h>
+#include <io.h>
+#include <wchar.h>
+#else
 #include <unistd.h>
+#endif
 
 #define KEYBOT_VERSION          "1.0.0"
 #define DEFAULT_INITIAL_DELAY   0
@@ -272,7 +282,6 @@ static int typer_feed_bytes(keybot_typer_t *t, const unsigned char *buf, size_t 
             }
             fprintf(stderr, "keybot: skipping invalid UTF-8 byte sequence\n");
             if (res == KEYBOT_UTF8_TRUNCATED) {
-                /* Re-process this byte as the start of a new sequence */
                 continue;
             }
             break;
@@ -304,15 +313,32 @@ static int typer_finish(keybot_typer_t *t)
     return 0;
 }
 
+static int stdin_is_tty(void)
+{
+#ifdef _WIN32
+    return _isatty(_fileno(stdin));
+#else
+    return isatty(STDIN_FILENO);
+#endif
+}
+
 static int process_stdin(const keybot_opts_t *opts)
 {
     keybot_typer_t typer;
     unsigned char buf[256];
 
+#ifdef _WIN32
+    (void)_setmode(_fileno(stdin), _O_BINARY);
+#endif
+
     typer_init(&typer, opts, opts->no_newline);
 
     for (;;) {
+#ifdef _WIN32
+        int n = _read(_fileno(stdin), buf, (unsigned int)sizeof(buf));
+#else
         ssize_t n = read(STDIN_FILENO, buf, sizeof(buf));
+#endif
         if (n < 0) {
             if (errno == EINTR) {
                 continue;
@@ -347,7 +373,6 @@ static char *copy_and_wipe_args(int argc, char **argv, int first_arg, size_t *ou
     for (int i = first_arg; i < argc; i++) {
         total += strlen(argv[i]);
     }
-    /* Space separators between multiple positional arguments */
     total += (size_t)(count - 1);
 
     *out_len = total;
@@ -375,7 +400,67 @@ static char *copy_and_wipe_args(int argc, char **argv, int first_arg, size_t *ou
     return copy;
 }
 
-int main(int argc, char **argv)
+#ifdef _WIN32
+static char **get_utf8_argv(int *out_argc)
+{
+    int wargc = 0;
+    LPWSTR *wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+    if (wargv == NULL || wargc <= 0) {
+        return NULL;
+    }
+
+    char **uargv = (char **)calloc((size_t)wargc, sizeof(char *));
+    if (uargv == NULL) {
+        LocalFree(wargv);
+        return NULL;
+    }
+
+    for (int i = 0; i < wargc; i++) {
+        int needed = WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, NULL, 0, NULL, NULL);
+        if (needed <= 0) {
+            for (int j = 0; j < i; j++) {
+                keybot_secure_zero(uargv[j], strlen(uargv[j]));
+                free(uargv[j]);
+            }
+            free(uargv);
+            LocalFree(wargv);
+            return NULL;
+        }
+        uargv[i] = (char *)malloc((size_t)needed);
+        if (uargv[i] == NULL) {
+            for (int j = 0; j < i; j++) {
+                keybot_secure_zero(uargv[j], strlen(uargv[j]));
+                free(uargv[j]);
+            }
+            free(uargv);
+            LocalFree(wargv);
+            return NULL;
+        }
+        WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, uargv[i], needed, NULL, NULL);
+        keybot_secure_zero(wargv[i], wcslen(wargv[i]) * sizeof(WCHAR));
+    }
+
+    LocalFree(wargv);
+    *out_argc = wargc;
+    return uargv;
+}
+
+static void free_utf8_argv(int argc, char **uargv)
+{
+    if (uargv == NULL) {
+        return;
+    }
+    for (int i = 0; i < argc; i++) {
+        if (uargv[i] != NULL) {
+            keybot_secure_zero(uargv[i], strlen(uargv[i]));
+            free(uargv[i]);
+        }
+    }
+    free(uargv);
+}
+#endif
+
+static int run_keybot(int argc, char **argv)
 {
     keybot_opts_t opts;
     int first_pos_arg = 1;
@@ -394,7 +479,7 @@ int main(int argc, char **argv)
         return EXIT_SUCCESS;
     }
 
-    int has_stdin = !isatty(STDIN_FILENO);
+    int has_stdin = !stdin_is_tty();
     int has_args = (first_pos_arg < argc);
 
     if (!has_stdin && !has_args) {
@@ -449,4 +534,21 @@ int main(int argc, char **argv)
     }
 
     return rc == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+int main(int argc, char **argv)
+{
+#ifdef _WIN32
+    int uargc = 0;
+    char **uargv = get_utf8_argv(&uargc);
+    if (uargv != NULL) {
+        for (int i = 1; i < argc; i++) {
+            keybot_secure_zero(argv[i], strlen(argv[i]));
+        }
+        int exit_code = run_keybot(uargc, uargv);
+        free_utf8_argv(uargc, uargv);
+        return exit_code;
+    }
+#endif
+    return run_keybot(argc, argv);
 }

@@ -1,16 +1,24 @@
 #include "util.h"
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 #include <errno.h>
 #include <time.h>
+#endif
 
 void keybot_msleep(int milliseconds)
 {
-    struct timespec req;
-    struct timespec rem;
-
     if (milliseconds <= 0) {
         return;
     }
+
+#ifdef _WIN32
+    Sleep((DWORD)milliseconds);
+#else
+    struct timespec req;
+    struct timespec rem;
 
     req.tv_sec = milliseconds / 1000;
     req.tv_nsec = (long)(milliseconds % 1000) * 1000000L;
@@ -21,19 +29,23 @@ void keybot_msleep(int milliseconds)
         }
         req = rem;
     }
+#endif
 }
 
 void keybot_secure_zero(void *ptr, size_t len)
 {
-    volatile unsigned char *p = (volatile unsigned char *)ptr;
-
-    if (ptr == NULL) {
+    if (ptr == NULL || len == 0) {
         return;
     }
 
+#ifdef _WIN32
+    SecureZeroMemory(ptr, len);
+#else
+    volatile unsigned char *p = (volatile unsigned char *)ptr;
     while (len-- > 0) {
         *p++ = 0;
     }
+#endif
 }
 
 size_t keybot_codepoint_to_utf16(uint32_t codepoint, uint16_t out[2])
