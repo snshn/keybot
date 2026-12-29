@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [ master, main ]
+  pull_request:
+    branches: [ master, main ]
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        cc: [ gcc, clang ]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install X11 and XTest development headers
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxtst-dev
+      - name: Build and test (X11 + uinput)
+        run: |
+          make CC=${{ matrix.cc }} clean test
+          make CC=${{ matrix.cc }} install DESTDIR=/tmp/keybot-stage
+          test -x /tmp/keybot-stage/usr/local/bin/keybot
+          make CC=${{ matrix.cc }} uninstall DESTDIR=/tmp/keybot-stage
+      - name: Build uinput-only (no X11)
+        run: make CC=${{ matrix.cc }} BACKEND=uinput clean test
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: |
+          make clean test
+          make install DESTDIR=/tmp/keybot-stage
+          test -x /tmp/keybot-stage/usr/local/bin/keybot
+          make uninstall DESTDIR=/tmp/keybot-stage
+
+  windows-mingw:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test with MinGW-w64
+        shell: bash
+        run: |
+          make CC=gcc clean test
+
+  windows-msvc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Build and test with MSVC
+        shell: cmd
+        run: |
+          cl /nologo /W4 /O2 /Fe:keybot.exe src\keybot.c src\util.c src\win32.c user32.lib shell32.lib
+          cl /nologo /W4 /O2 /Fe:tests\test_keybot.exe tests\test_keybot.c src\util.c
+          tests\test_keybot.exe
+          keybot.exe --version
+          keybot.exe --dry-run -- -a b < NUL

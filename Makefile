@@ -48,6 +48,7 @@ else
 endif
 
 PROGNAME = keybot$(EXEEXT)
+TESTBIN  = tests/test_keybot$(EXEEXT)
 
 ALL_CFLAGS  = $(WARN_FLAGS) $(OPT_FLAGS) $(DEFS) $(CFLAGS)
 ALL_LDFLAGS = $(LDFLAGS)
@@ -55,15 +56,26 @@ ALL_LDFLAGS = $(LDFLAGS)
 SRCS = src/keybot.c src/util.c $(PLATFORM_SRCS)
 HDRS = src/platform.h src/util.h $(PLATFORM_HDRS)
 
-.PHONY: all clean install uninstall
+.PHONY: all clean install uninstall test
 
 all: $(PROGNAME)
 
 $(PROGNAME): $(SRCS) $(HDRS)
 	$(CC) $(ALL_CFLAGS) $(ALL_LDFLAGS) -o $(PROGNAME) $(SRCS) $(LIBS)
 
+$(TESTBIN): tests/test_keybot.c src/util.c src/util.h
+	$(CC) $(ALL_CFLAGS) $(ALL_LDFLAGS) -o $(TESTBIN) tests/test_keybot.c src/util.c
+
+test: $(PROGNAME) $(TESTBIN)
+	./$(TESTBIN)
+	./$(PROGNAME) --version >/dev/null
+	./$(PROGNAME) --help >/dev/null
+	test "$$(printf 'hi\r\n😀\n' | ./$(PROGNAME) --dry-run -n)" = "$$(printf "U+0068 'h'\nU+0069 'i'\nU+000A <Enter>\nU+1F600")"
+	test "$$(./$(PROGNAME) --dry-run -- -a b < /dev/null)" = "$$(printf "U+002D '-'\nU+0061 'a'\nU+0020 ' '\nU+0062 'b'")"
+	! ./$(PROGNAME) --unknown-flag 2>/dev/null
+
 clean:
-	@rm -f $(PROGNAME) keybot keybot.exe
+	@rm -f $(PROGNAME) keybot keybot.exe $(TESTBIN) tests/test_keybot tests/test_keybot.exe
 
 install: all
 	@echo installing executable file to $(DESTDIR)$(PREFIX)/bin
