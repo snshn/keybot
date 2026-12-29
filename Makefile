@@ -19,7 +19,7 @@ ifeq ($(UNAME_S),Darwin)
     LIBS = -framework ApplicationServices -framework Carbon -framework CoreFoundation
 else
     PLATFORM_SRC = src/x11.c
-    LIBS = -lX11
+    LIBS = -lX11 -lXtst
 endif
 
 SRCS = src/keybot.c src/util.c $(PLATFORM_SRC)
