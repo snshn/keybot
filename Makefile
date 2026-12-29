@@ -1,4 +1,4 @@
-# Makefile for keybot - an automated keyboard input tool for X11 and macOS
+# Makefile for keybot - an automated keyboard input tool
 # See LICENSE file for copyright and license details
 
 PROGNAME = keybot
@@ -15,19 +15,22 @@ ALL_LDFLAGS = $(LDFLAGS)
 UNAME_S := $(shell uname -s)
 
 ifeq ($(UNAME_S),Darwin)
+    PLATFORM_SRC = src/quartz.c
     LIBS = -framework ApplicationServices -framework Carbon -framework CoreFoundation
 else
+    PLATFORM_SRC = src/x11.c
     LIBS = -lX11
 endif
 
-SRCS = src/keybot.c src/shared.c src/quartz.c src/x11.c
+SRCS = src/keybot.c src/util.c $(PLATFORM_SRC)
+HDRS = src/platform.h src/util.h
 
 .PHONY: all clean install uninstall
 
 all: $(PROGNAME)
 
-$(PROGNAME): $(SRCS)
-	$(CC) $(ALL_CFLAGS) $(ALL_LDFLAGS) -o $(PROGNAME) src/$(PROGNAME).c $(LIBS)
+$(PROGNAME): $(SRCS) $(HDRS)
+	$(CC) $(ALL_CFLAGS) $(ALL_LDFLAGS) -o $(PROGNAME) $(SRCS) $(LIBS)
 
 clean:
 	@rm -f $(PROGNAME)

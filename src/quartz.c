@@ -1,11 +1,13 @@
-#include "shared.c"
+#include "platform.h"
+#include "util.h"
 
 #include <ApplicationServices/ApplicationServices.h>
 #include <Carbon/Carbon.h>
 #include <CoreFoundation/CoreFoundation.h>
+#include <stdbool.h>
 
-void sim_key_press_or_release(UniChar ch, bool press) {
-    // Create a new keyboard key press (or release) event
+static void sim_key_press_or_release(UniChar ch, bool press)
+{
     CGEventRef event;
 
     if (ch == '\n') {
@@ -15,53 +17,28 @@ void sim_key_press_or_release(UniChar ch, bool press) {
         CGEventKeyboardSetUnicodeString(event, 1, &ch);
     }
 
-    // Post keyboard event
     CGEventPost(kCGHIDEventTap, event);
-
-    // Clean up
     CFRelease(event);
-    ch = '\0';
-    press = false;
 }
 
-void sim_key_press_for_character(char ch) {
-    // Simulate key press
-    sim_key_press_or_release((UniChar)ch, true);
-    msleep(KEY_PRESS_DELAY);
-
-    // Simulate key release
-    sim_key_press_or_release((UniChar)ch, false);
-    msleep(KEY_PRESS_WAIT);
-
-    // Clean up
-    ch = '\0';
-}
-
-int sim_text_input(int argc, char **argv)
+int platform_init(void)
 {
-    char ch;
-    char *string;
+    return 0;
+}
 
-    // Process stdin pipe (if given)
-    if (!isatty(fileno(stdin))) {
-        while (read(0, &ch, 1) > 0) {
-            sim_key_press_for_character(ch);
-        }
-    }
+int platform_type_codepoint(uint32_t codepoint, int press_delay_ms, int wait_delay_ms)
+{
+    UniChar ch = (UniChar)codepoint;
 
-    // Clean up
-    ch = '\0';
+    sim_key_press_or_release(ch, true);
+    keybot_msleep(press_delay_ms);
 
-    // Process arguments (if any)
-    for (int c = 1; c < argc; c++) {
-        string = argv[c];
-
-        for (int i = 0, ilen = strlen(string); i < ilen; i++) {
-            sim_key_press_for_character(string[i]);
-            // Wipe the string as we go (for security reasons)
-            string[i] = '\0';
-        }
-    }
+    sim_key_press_or_release(ch, false);
+    keybot_msleep(wait_delay_ms);
 
     return 0;
+}
+
+void platform_cleanup(void)
+{
 }
