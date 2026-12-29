@@ -1,4 +1,4 @@
-#include "platform.h"
+#include "linux_backends.h"
 #include "util.h"
 
 #include <X11/Xlib.h>
@@ -147,7 +147,7 @@ static int lookup_keysym(KeySym target, key_lookup_t *out)
     return 0;
 }
 
-int platform_init(void)
+int x11_platform_init(void)
 {
     int event_base = 0;
     int error_base = 0;
@@ -190,7 +190,7 @@ int platform_init(void)
     return 0;
 }
 
-int platform_type_codepoint(uint32_t codepoint, int press_delay_ms, int wait_delay_ms)
+int x11_platform_type_codepoint(uint32_t codepoint, int press_delay_ms, int wait_delay_ms)
 {
     KeySym sym = codepoint_to_keysym(codepoint);
     if (sym == NoSymbol) {
@@ -230,7 +230,7 @@ int platform_type_codepoint(uint32_t codepoint, int press_delay_ms, int wait_del
     return 0;
 }
 
-void platform_cleanup(void)
+void x11_platform_cleanup(void)
 {
     if (keyboard_mapping != NULL) {
         XFree(keyboard_mapping);
@@ -242,3 +242,22 @@ void platform_cleanup(void)
         display = NULL;
     }
 }
+
+#ifdef KEYBOT_X11_STANDALONE
+#include "platform.h"
+
+int platform_init(void)
+{
+    return x11_platform_init();
+}
+
+int platform_type_codepoint(uint32_t codepoint, int press_delay_ms, int wait_delay_ms)
+{
+    return x11_platform_type_codepoint(codepoint, press_delay_ms, wait_delay_ms);
+}
+
+void platform_cleanup(void)
+{
+    x11_platform_cleanup();
+}
+#endif
