@@ -54,3 +54,4 @@ Mkfile.old
 dkms.conf
 
 keybot
+tests/test_keybot
