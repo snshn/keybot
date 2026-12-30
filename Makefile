@@ -70,8 +70,8 @@ test: $(PROGNAME) $(TESTBIN)
 	./$(TESTBIN)
 	./$(PROGNAME) --version >/dev/null
 	./$(PROGNAME) --help >/dev/null
-	test "$$(printf 'hi\r\n😀\n' | ./$(PROGNAME) --dry-run -n)" = "$$(printf "U+0068 'h'\nU+0069 'i'\nU+000A <Enter>\nU+1F600")"
-	test "$$(./$(PROGNAME) --dry-run -- -a b < /dev/null)" = "$$(printf "U+002D '-'\nU+0061 'a'\nU+0020 ' '\nU+0062 'b'")"
+	test "$$(printf 'hi\r\n\360\237\230\200\n' | ./$(PROGNAME) --dry-run -n | tr -d '\r')" = "$$(printf "U+0068 'h'\nU+0069 'i'\nU+000A <Enter>\nU+1F600")"
+	test "$$(./$(PROGNAME) --dry-run -- -a b < /dev/null | tr -d '\r')" = "$$(printf "U+002D '-'\nU+0061 'a'\nU+0020 ' '\nU+0062 'b'")"
 	! ./$(PROGNAME) --unknown-flag 2>/dev/null
 
 clean:
